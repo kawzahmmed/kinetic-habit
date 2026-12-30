@@ -1,0 +1,131 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 60)) &&
+             data.dailyGoal is int && data.dailyGoal >= 1 && data.dailyGoal <= 30 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidHabit(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+             (!('cue' in data) || (data.cue is string && data.cue.size() <= 100)) &&
+             data.category is string && data.category in ['MIND', 'BODY', 'FOCUS', 'REST', 'CRAFT'] &&
+             data.accentKey is string && data.accentKey in ['VERMILION', 'FOREST', 'COBALT', 'AMBER', 'SLATE'] &&
+             data.targetDays is list && data.targetDays.size() >= 1 && data.targetDays.size() <= 7 &&
+               data.targetDays.hasOnly(['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']) &&
+             data.reminderEnabled is bool &&
+             data.reminderHour is int && data.reminderHour >= 0 && data.reminderHour <= 23 &&
+             data.reminderMinute is int && data.reminderMinute >= 0 && data.reminderMinute <= 59 &&
+             data.completedDates is list && data.completedDates.size() <= 400 &&
+               (data.completedDates.size() == 0 || data.completedDates[0] is string) &&
+             data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 100000 &&
+             data.totalCompletions is int && data.totalCompletions >= 0 && data.totalCompletions <= 1000000 &&
+             data.archived is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Per-user preferences (isolated, no PII)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'dailyGoal', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'dailyGoal', 'createdAt', 'updatedAt']) &&
+                       isValidUserPreferences(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserPreferences(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'dailyGoal', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // User-scoped habits subcollection
+      match /habits/{habitId} {
+        allow get: if isOwner(userId) && isValidId(habitId);
+        // Subcollection ownership is enforced by outer {userId} wildcard without reading existing()
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(habitId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'category', 'accentKey', 'targetDays',
+                           'reminderEnabled', 'reminderHour', 'reminderMinute',
+                           'completedDates', 'bestStreak', 'totalCompletions',
+                           'archived', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'cue', 'category', 'accentKey', 'targetDays',
+                           'reminderEnabled', 'reminderHour', 'reminderMinute',
+                           'completedDates', 'bestStreak', 'totalCompletions',
+                           'archived', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidHabit(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(habitId) &&
+                         isValidHabit(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           // Action: Toggle completion / update streak history
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'completedDates', 'bestStreak', 'totalCompletions', 'updatedAt'
+                           ]) ||
+                           // Action: Update reminder schedule
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'reminderEnabled', 'reminderHour', 'reminderMinute', 'updatedAt'
+                           ]) ||
+                           // Action: Edit habit details
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'cue', 'category', 'accentKey', 'targetDays',
+                             'reminderEnabled', 'reminderHour', 'reminderMinute', 'updatedAt'
+                           ]) ||
+                           // Action: Archive or restore habit
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'archived', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(habitId);
+      }
+    }
+  }
+}

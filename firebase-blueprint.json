@@ -1,0 +1,140 @@
+{
+  "entities": {
+    "Habit": {
+      "title": "Habit",
+      "description": "A personal recurring habit tracked daily with streak statistics and local notification reminder scheduling.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short habit title (1 to 60 characters)."
+        },
+        "cue": {
+          "type": "string",
+          "description": "Optional intention or anchor cue (0 to 100 characters)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["MIND", "BODY", "FOCUS", "REST", "CRAFT"],
+          "description": "Habit category label."
+        },
+        "accentKey": {
+          "type": "string",
+          "enum": ["VERMILION", "FOREST", "COBALT", "AMBER", "SLATE"],
+          "description": "Color accent token key."
+        },
+        "targetDays": {
+          "type": "array",
+          "description": "Scheduled weekday codes (MON..SUN, 1 to 7 entries)."
+        },
+        "reminderEnabled": {
+          "type": "boolean",
+          "description": "Whether a daily reminder notification is enabled for this habit."
+        },
+        "reminderHour": {
+          "type": "integer",
+          "description": "Hour of day in 24-hour format (0..23)."
+        },
+        "reminderMinute": {
+          "type": "integer",
+          "description": "Minute of hour (0..59)."
+        },
+        "completedDates": {
+          "type": "array",
+          "description": "Bounded list of up to 400 YYYY-MM-DD local date strings representing recent check-ins."
+        },
+        "bestStreak": {
+          "type": "integer",
+          "description": "Highest consecutive-day streak ever achieved for this habit."
+        },
+        "totalCompletions": {
+          "type": "integer",
+          "description": "Cumulative count of completions for this habit."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Soft-archive flag."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (clients must submit FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification server timestamp (clients must submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "category",
+        "accentKey",
+        "targetDays",
+        "reminderEnabled",
+        "reminderHour",
+        "reminderMinute",
+        "completedDates",
+        "bestStreak",
+        "totalCompletions",
+        "archived",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Per-user habit tracker preferences stored without PII.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional preferred greeting name (0 to 60 characters)."
+        },
+        "dailyGoal": {
+          "type": "integer",
+          "description": "Target habits completed per day (1..30)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (clients must submit FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification server timestamp (clients must submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "dailyGoal",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserPreferences"
+      },
+      "description": "User-scoped habit tracker preferences."
+    },
+    "/users/{userId}/habits/{habitId}": {
+      "schema": {
+        "$ref": "#/entities/Habit"
+      },
+      "description": "User-scoped habit documents containing streak metrics, recent check-in dates, and reminder settings."
+    }
+  }
+}
